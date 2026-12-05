@@ -168,7 +168,9 @@ function codeChildOrSelf(node: Element): Element | null {
 }
 
 function classList(node: Element): string[] {
-  const cls = node.properties?.className;
+  // @types/hast types className as string[], but plugins/raw HTML can still
+  // hand us a bare string at runtime — keep the defensive branch.
+  const cls: unknown = node.properties?.className;
   return Array.isArray(cls) ? cls.map(String) : typeof cls === 'string' ? cls.split(' ') : [];
 }
 
