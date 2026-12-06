@@ -48,6 +48,12 @@ const HIGHLIGHT = /==([^=\n][^\n]*?)==/g;
  * heading and YAML `- foo` inside frontmatter grows bullet dots + hanging
  * indent. (`Math*` are listed defensively for when a math extension is added.)
  */
+/**
+ * Advance width of one JetBrains Mono glyph, in em (600 / 1000 units-per-em).
+ * List prefixes render in that face, so N prefix chars are exactly N × this.
+ */
+export const MONO_CH_EM = 0.6;
+
 const SKIP_NODES = new Set([
   'FencedCode',
   'CodeBlock',
@@ -111,8 +117,9 @@ class CheckboxWidget extends WidgetType {
   }
 }
 
-/** Replaces a raw list marker (- * +) with a dimmed bullet dot, sized to 1ch
- *  so the surrounding column math (hanging indent) stays exact in the mono font. */
+/** Replaces a raw list marker (- * +) with a dimmed bullet dot. The dot is set
+ *  in the mono face and sized to 1ch of it, so the list prefix keeps the exact
+ *  width the hanging indent assumes (see MONO_CH_EM) whatever the text font. */
 class BulletWidget extends WidgetType {
   override eq(): boolean {
     return true;
@@ -270,13 +277,20 @@ export function buildDecorations(view: EditorView, options: LivePreviewOptions =
       if (line.from !== lineStart) continue;
       const markerStart = lineStart + indent.length;
       const contentEnd = lineStart + prefix.length; // where the item text begins
-      // ch is exact in the mono font ONLY for space indents; a tab is one char
-      // but renders wide, so the hanging indent would over-hang. Skip it there.
+      // The list prefix (indent + marker + gap [+ task box]) is set in the mono
+      // face so its width is exactly prefix.length × MONO_CH_EM — the body text
+      // may be proportional (Settings → Text font). That fixed width is what
+      // makes the hanging indent line wrapped text up past the marker. A tab is
+      // one char but renders wide, so tab indents skip the hanging indent.
+      if (contentEnd > lineStart) {
+        decorations.push(Decoration.mark({ class: 'cm-lp-listprefix' }).range(lineStart, contentEnd));
+      }
       if (!indent.includes('\t')) {
+        const w = +(prefix.length * MONO_CH_EM).toFixed(3);
         decorations.push(
           Decoration.line({
             class: 'cm-lp-list',
-            attributes: { style: `padding-left:calc(2px + ${prefix.length}ch);text-indent:-${prefix.length}ch` },
+            attributes: { style: `padding-left:calc(2px + ${w}em);text-indent:-${w}em` },
           }).range(lineStart),
         );
       }
@@ -347,8 +361,12 @@ const livePreviewTheme = EditorView.baseTheme({
     color: 'var(--text-faint)',
     textDecoration: 'line-through',
   },
+  '.cm-lp-listprefix': {
+    fontFamily: 'var(--font-mono)',
+  },
   '.lp-bullet': {
     display: 'inline-block',
+    fontFamily: 'var(--font-mono)',
     width: '1ch',
     textAlign: 'center',
     color: 'var(--text-muted)',

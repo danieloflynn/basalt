@@ -1,11 +1,15 @@
 import { consumePendingShares } from '@/engine';
 import { syncService } from './sync';
+import { onVaultReady } from './session';
 import { formatDate, vaultService } from './vault';
 
 // Wire the edit signal without creating a module cycle.
 vaultService.onEdited = () => syncService.notifyEdit();
+// Restore the workspace session whenever a (different) vault finishes loading.
+vaultService.onInitialized = onVaultReady;
 
 export { syncService, useSync, type SyncPhase } from './sync';
+export { flushSession, installSessionPersistence } from './session';
 export {
   vaultService,
   useVault,
@@ -18,7 +22,9 @@ export {
   useSettings,
   DEFAULT_SETTINGS,
   activeVaultIsLocal,
+  TEXT_FONT_STACK,
   type Settings,
+  type TextFont,
   type VaultInfo,
 } from './settings';
 

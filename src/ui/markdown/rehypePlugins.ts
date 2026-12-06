@@ -168,7 +168,9 @@ function codeChildOrSelf(node: Element): Element | null {
 }
 
 function classList(node: Element): string[] {
-  const cls = node.properties?.className;
+  // @types/hast types className as string[], but plugins/raw HTML can still
+  // hand us a bare string at runtime — keep the defensive branch.
+  const cls: unknown = node.properties?.className;
   return Array.isArray(cls) ? cls.map(String) : typeof cls === 'string' ? cls.split(' ') : [];
 }
 
@@ -234,6 +236,32 @@ export function rehypeTasks() {
           children: rest as ElementContent[],
         },
       ];
+    });
+  };
+}
+
+/**
+ * Stamp block-level elements with the 1-based source line they start on
+ * (`data-src-line`, relative to the markdown body given to the renderer). The
+ * reading view uses it to report/restore "which line is at the top of the
+ * screen" when toggling to and from the editor (src/ui/scrollAnchor.ts).
+ * Top-level blocks plus list items and table rows, so long lists and tables
+ * still resolve to a nearby line. Elements without a position (synthesized by
+ * earlier plugins) are skipped; the lookup falls back to the previous stamp.
+ */
+export function rehypeSourceLines() {
+  const stamp = (node: Element) => {
+    const line = node.position?.start.line;
+    if (typeof line === 'number') {
+      node.properties = { ...node.properties, 'data-src-line': line };
+    }
+  };
+  return (tree: Root) => {
+    for (const child of tree.children) {
+      if (child.type === 'element') stamp(child);
+    }
+    visit(tree, 'element', (node: Element) => {
+      if (node.tagName === 'li' || node.tagName === 'tr') stamp(node);
     });
   };
 }

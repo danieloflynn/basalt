@@ -6,6 +6,9 @@ import { getGitEngine, isNativePlatform, setVaultDir } from '@/engine';
 import {
   activeVaultIsLocal,
   captureSharedItems,
+  flushSession,
+  installSessionPersistence,
+  TEXT_FONT_STACK,
   syncService,
   useSettings,
   vaultService,
@@ -42,6 +45,7 @@ export function App() {
   const isDesktop = useIsDesktop();
   const theme = useSettings((s) => s.settings.theme);
   const fontScale = useSettings((s) => s.settings.fontScale);
+  const textFont = useSettings((s) => s.settings.textFont);
 
   // Desktop docks both sidebars as columns; phone shows one overlay at a time.
   // Flag nav so its panel/navigation logic stops the mobile "close the other"
@@ -121,6 +125,10 @@ export function App() {
       const resolved = theme === 'system' ? (mq.matches ? 'light' : 'dark') : theme;
       document.documentElement.dataset.theme = resolved;
       document.documentElement.style.setProperty('--font-scale', String(fontScale));
+      document.documentElement.style.setProperty(
+        '--font-text',
+        TEXT_FONT_STACK[textFont] ?? TEXT_FONT_STACK.sans,
+      );
       if (isNativePlatform) {
         void StatusBar.setStyle({
           style: resolved === 'dark' ? Style.Dark : Style.Light,
@@ -133,7 +141,25 @@ export function App() {
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [theme, fontScale]);
+  }, [theme, fontScale, textFont]);
+
+  // Workspace session: save open tabs + recents per vault as they change (the
+  // restore runs inside vaultService.initialize — see services/session.ts).
+  // Web/Electron get a final flush when the page is hidden or closed.
+  useEffect(() => {
+    const uninstall = installSessionPersistence();
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') void flushSession();
+    };
+    const onPageHide = () => void flushSession();
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      uninstall();
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, []);
 
   // Global keyboard shortcuts (desktop): command palette, quick switcher, nav,
   // etc. Installed once for the app's lifetime — commands/hotkeys read fresh
@@ -156,6 +182,9 @@ export function App() {
   useEffect(() => {
     if (!isNativePlatform) return;
     const sub = CapApp.addListener('appStateChange', ({ isActive }) => {
+      // Backgrounded: Android may kill the process before the debounced
+      // session save fires, so write the open tabs out right now.
+      if (!isActive) void flushSession();
       if (isActive && boot === 'ready') {
         void syncService.onAppActive();
         void captureSharedItems().then((path) => {

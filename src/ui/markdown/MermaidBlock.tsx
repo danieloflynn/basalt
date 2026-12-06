@@ -24,6 +24,13 @@ export default function MermaidBlock({ source }: { source: string }) {
           startOnLoad: false,
           theme: document.documentElement.dataset.theme === 'light' ? 'neutral' : 'dark',
           securityLevel: 'strict',
+          // Mermaid 12 switched the defaults to the ELK layout, the 'neo' look
+          // and a 120px minimum node width, which lays the same flowchart out
+          // ~40% wider — on a phone it then scales down until labels are tiny.
+          // Pin the compact v11 layout (dagre + classic, natural node widths).
+          layout: 'dagre',
+          look: 'classic',
+          flowchart: { minNodeWidth: 0 },
           themeVariables: surface ? { edgeLabelBackground: surface } : undefined,
         });
         const { svg } = await mermaid.render(idRef.current, source);

@@ -136,6 +136,8 @@ export class VaultService {
   private queue: Promise<unknown> = Promise.resolve();
   /** Called after any local content change; wired to SyncService in services/index.ts. */
   onEdited: () => void = () => {};
+  /** Runs at the end of every initialize() (wired to session restore in services/index). */
+  onInitialized: () => Promise<void> = async () => {};
 
   /** Run `fn` after all previously-queued mutations settle; failures don't wedge the queue. */
   private lock<T>(fn: () => Promise<T>): Promise<T> {
@@ -199,6 +201,7 @@ export class VaultService {
       indexVersion: s.indexVersion + 1,
     }));
     await this.loadBookmarks();
+    await this.onInitialized();
   }
 
   private noteMeta(path: string, text: string, mtimeMs: number): NoteMeta {

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { onboard } from './helpers';
 
 /**
@@ -16,6 +16,23 @@ async function openFileTree(page: Page): Promise<void> {
   await expect(page.locator('.sidebar[data-open]')).toBeVisible();
 }
 
+/**
+ * Tap inside a freshly mounted sandboxed artifact frame until it reacts.
+ * Chromium runs a sandboxed srcdoc frame in its own renderer process, and
+ * the browser can start routing pointer input to it a moment AFTER its
+ * content is visible: a click in that window lands on the parent page and
+ * the frame never sees it (it passes Playwright's actionability checks, so
+ * nothing throws). This is the wait for input routing — not a blind retry:
+ * each attempt re-checks that the effect hasn't happened yet before tapping
+ * again, so a tap the frame DID receive is never repeated.
+ */
+async function tapInFrame(target: Locator, effect: () => Promise<void>, done: () => Promise<boolean>) {
+  await expect(async () => {
+    if (!(await done())) await target.click({ timeout: 2000 });
+    await effect();
+  }).toPass({ timeout: 15_000, intervals: [250] });
+}
+
 test.describe('html artifacts', () => {
   test('opens from the file tree; scripts run inside the sandbox', async ({ page }) => {
     await onboard(page);
@@ -28,8 +45,12 @@ test.describe('html artifacts', () => {
     await expect(frame.getByRole('heading', { name: 'Sync Pulse' })).toBeVisible();
 
     // The artifact's own script is live: the counter increments on tap.
-    await frame.getByRole('button', { name: 'Pulse 0' }).click();
-    await expect(frame.getByRole('button', { name: 'Pulse 1' })).toBeVisible();
+    const pulsed = frame.getByRole('button', { name: 'Pulse 1' });
+    await tapInFrame(
+      frame.getByRole('button', { name: 'Pulse 0' }),
+      () => expect(pulsed).toBeVisible({ timeout: 1000 }),
+      async () => (await pulsed.count()) > 0,
+    );
 
     // Reload remounts the frame — the artifact's state resets.
     await page.getByRole('button', { name: 'Reload artifact' }).click();
@@ -78,11 +99,12 @@ test.describe('html artifacts', () => {
 
     // The artifact's footer has <a href="Welcome.md">; the injected bridge
     // relays the tap out of the sandbox and the app opens the note.
-    await page
-      .frameLocator('.artifact-frame')
-      .getByRole('link', { name: 'Welcome' })
-      .click();
-    await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Welcome');
+    const noteTitle = page.getByRole('textbox', { name: 'Note title' });
+    await tapInFrame(
+      page.frameLocator('.artifact-frame').getByRole('link', { name: 'Welcome' }),
+      () => expect(noteTitle).toHaveValue('Welcome', { timeout: 1000 }),
+      async () => (await noteTitle.count()) > 0,
+    );
 
     // Back returns to the artifact.
     await page.locator('.bottompill').getByRole('button', { name: 'Back' }).click();

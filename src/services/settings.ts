@@ -2,6 +2,15 @@ import { Preferences } from '@capacitor/preferences';
 import { create } from 'zustand';
 import { DEFAULT_GRAPH_CONFIG, type GraphConfig } from '@/ui/graph/config';
 
+export type TextFont = 'sans' | 'serif' | 'mono';
+
+/** CSS font stack behind each Text font choice (applied as --font-text). */
+export const TEXT_FONT_STACK: Record<TextFont, string> = {
+  sans: 'var(--font-ui)',
+  serif: 'var(--font-display)',
+  mono: 'var(--font-mono)',
+};
+
 export interface Settings {
   // Vault / connection
   repoUrl: string | null;
@@ -22,6 +31,8 @@ export interface Settings {
   // Appearance (P-1, P-7)
   theme: 'system' | 'dark' | 'light';
   fontScale: number;
+  /** Note text face, shared by reading view and the editor (code stays mono). */
+  textFont: TextFont;
 
   // Editor
   editorMode: 'live' | 'source';
@@ -88,6 +99,7 @@ export const DEFAULT_SETTINGS: Settings = {
   authorEmail: 'basalt@localhost',
   theme: 'system',
   fontScale: 1,
+  textFont: 'sans',
   editorMode: 'live',
   defaultView: 'reading',
   sortCheckedToBottom: true,

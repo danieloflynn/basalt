@@ -255,6 +255,16 @@ export function SettingsScreen() {
               onChange={(v) => void update({ theme: v })}
             />
             <ChoiceSetting
+              label="Text font"
+              options={[
+                { label: 'Sans', value: 'sans' as const },
+                { label: 'Serif', value: 'serif' as const },
+                { label: 'Mono', value: 'mono' as const },
+              ]}
+              value={settings.textFont}
+              onChange={(v) => void update({ textFont: v })}
+            />
+            <ChoiceSetting
               label="Reading size"
               options={[
                 { label: 'Cozy', value: 0.94 },
