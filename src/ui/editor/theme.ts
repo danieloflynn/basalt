@@ -12,7 +12,10 @@ export const basaltEditorTheme = EditorView.theme({
     height: '100%',
   },
   '.cm-scroller': {
-    fontFamily: 'var(--font-mono)',
+    // The note text font (Settings → Text font; sans by default), matching the
+    // reading view so toggling modes doesn't reflow every line. Code blocks and
+    // tables are pinned back to mono line-by-line (monoBlocks.ts).
+    fontFamily: 'var(--font-text)',
     lineHeight: 1.65,
     padding: '12px var(--pad-screen) 50vh',
     overscrollBehavior: 'contain',
@@ -66,7 +69,7 @@ export const basaltHighlightStyle = HighlightStyle.define([
     { tag: tags.strong, fontWeight: '700' },
     { tag: tags.emphasis, fontStyle: 'italic' },
     { tag: tags.strikethrough, textDecoration: 'line-through', color: 'var(--text-faint)' },
-    { tag: tags.monospace, color: 'var(--ember)', fontSize: '0.9em' },
+    { tag: tags.monospace, color: 'var(--ember)', fontSize: '0.9em', fontFamily: 'var(--font-mono)' },
     { tag: tags.quote, color: 'var(--text-muted)', fontStyle: 'italic' },
     { tag: tags.list, color: 'var(--text-muted)' },
     // link/url are defined AFTER list/quote ON PURPOSE. @lezer/markdown assigns

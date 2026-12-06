@@ -34,6 +34,7 @@ import {
   rehypeHoistEmbeds,
   rehypeSpecialBlocks,
   rehypeTasks,
+  rehypeSourceLines,
 } from './rehypePlugins';
 import {
   remarkDropFrontmatter,
@@ -521,6 +522,7 @@ const processor = unified()
   .use(rehypeHeadingAnchors)
   .use(rehypeSpecialBlocks)
   .use(rehypeHighlight, { detect: false })
+  .use(rehypeSourceLines)
   .use(rehypeReact, {
     Fragment,
     jsx,

@@ -17,10 +17,68 @@ import { Markdown, scrollToHeading } from '@/ui/markdown/Markdown';
 import { InlineTitle } from '@/ui/components/InlineTitle';
 import { NoteMenu } from '@/ui/components/NoteMenu';
 import { PaneHeader } from '@/ui/workspace/PaneHeader';
+import { anchorFor, blockForLine, recordTopLine, topBlockLine } from '@/ui/scrollAnchor';
 import { SidebarToggle } from '@/ui/workspace/chrome';
 import { usePullDown } from '@/ui/hooks/usePullDown';
 
 /** Reading view — Obsidian layout: sidebar toggle left, edit + menu right, inline title. */
+/** Frontmatter lines (fences included) above the body the renderer sees. */
+function frontmatterLineOffset(text: string): number {
+  const fm = parseFrontmatter(text);
+  return fm.raw != null ? fm.raw.split('\n').length + 2 : 0;
+}
+
+/** Stamped blocks of the note body (not of embeds), with their top offset in px. */
+function stampedBlocks(scroller: HTMLElement): { line: number; top: number; el: HTMLElement }[] {
+  const root = scroller.querySelector<HTMLElement>('.md');
+  if (!root) return [];
+  const edge = scroller.getBoundingClientRect().top;
+  const out: { line: number; top: number; el: HTMLElement }[] = [];
+  for (const el of root.querySelectorAll<HTMLElement>('[data-src-line]')) {
+    if (el.closest('.md') !== root) continue; // inside an embedded note
+    const line = Number(el.dataset.srcLine);
+    if (Number.isFinite(line)) out.push({ line, top: el.getBoundingClientRect().top - edge, el });
+  }
+  return out;
+}
+
+/**
+ * Align `el` with the scroller's top edge, and keep it there while content
+ * above it finishes laying out (Mermaid diagrams, KaTeX, images and embeds
+ * render asynchronously and would otherwise push the restored spot down).
+ * Stops at the first user input or after a short window. Returns a canceller.
+ */
+function pinToTop(scroller: HTMLElement, el: HTMLElement): () => void {
+  const align = () => {
+    scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  };
+  align();
+  const root = scroller.querySelector('.md');
+  if (!root || typeof ResizeObserver === 'undefined') return () => undefined;
+  const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+  let done = false;
+  const ro = new ResizeObserver(() => {
+    if (!done) align();
+  });
+  const stop = () => {
+    if (done) return;
+    done = true;
+    ro.disconnect();
+    clearTimeout(timer);
+    for (const ev of inputs) scroller.removeEventListener(ev, stop);
+  };
+  const timer = setTimeout(stop, 2500);
+  ro.observe(root);
+  for (const ev of inputs) scroller.addEventListener(ev, stop, { passive: true });
+  return stop;
+}
+
+/** Record the whole-file source line at the top of the reading viewport. */
+function recordReadingTop(scroller: HTMLElement, path: string, text: string): void {
+  const body = scroller.scrollTop < 4 ? null : topBlockLine(stampedBlocks(scroller));
+  recordTopLine(path, 'reading', body === null ? 1 : body + frontmatterLineOffset(text));
+}
+
 export function NoteScreen({ path, heading }: { path: string; heading?: string }) {
   const nav = useNav();
   // Seed from the content cache so a rename-triggered remount doesn't flash the
@@ -33,6 +91,7 @@ export function NoteScreen({ path, heading }: { path: string; heading?: string }
 
   useEffect(() => {
     let cancelled = false;
+    let unpin = () => {};
     if (vaultService.noteContent(path) === undefined) setText(null);
     setError(null);
     vaultService
@@ -40,17 +99,51 @@ export function NoteScreen({ path, heading }: { path: string; heading?: string }
       .then((t) => {
         if (cancelled) return;
         setText(t);
-        if (heading) {
-          requestAnimationFrame(() => requestAnimationFrame(() => scrollToHeading(heading)));
-        }
+        // Toggled here from the editor: open at the line it was showing.
+        const target = heading ? null : anchorFor(path, 'reading');
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            if (cancelled) return;
+            const scroller = scrollRef.current;
+            if (heading) scrollToHeading(heading);
+            else if (target !== null && scroller) {
+              const block = blockForLine(stampedBlocks(scroller), target - frontmatterLineOffset(t));
+              if (block) unpin = pinToTop(scroller, block.el);
+            }
+            // Always record where this screen starts, so a stale anchor from an
+            // earlier visit can never fire on a later toggle.
+            if (scroller) recordReadingTop(scroller, path, t);
+          }),
+        );
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
       });
     return () => {
       cancelled = true;
+      unpin();
     };
-  }, [path, heading]);
+  }, [path, heading, scrollRef]);
+
+  // Record the source line at the top of the viewport (for the editor toggle).
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    let frame = 0;
+    const record = () => {
+      frame = 0;
+      const t = vaultService.noteContent(path);
+      if (t !== undefined) recordReadingTop(scroller, path, t);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(record);
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [path, scrollRef]);
 
   const toggleTask = useCallback(
     (line: number) => {

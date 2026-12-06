@@ -3,7 +3,7 @@ import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
-import { buildDecorations } from './livePreview';
+import { MONO_CH_EM, buildDecorations } from './livePreview';
 import { frontmatter } from './frontmatter';
 
 interface DecoInfo {
@@ -107,6 +107,22 @@ describe('livePreview checkboxes and indentation', () => {
     // Space-indented lines still get the hanging indent.
     const spaced = decorate('x\n  - foo\n', 0);
     expect(onLine(spaced, 2).some((d) => d.style?.includes('text-indent'))).toBe(true);
+  });
+
+  it('sets the list prefix in mono and sizes the hanging indent from it in em', () => {
+    // Body text may be proportional (Settings → Text font), so the indent can't
+    // use `ch` of the line's font: the prefix is pinned to mono and the indent
+    // is prefix.length × the mono advance (0.6em for JetBrains Mono).
+    const r = decorate('x\n  - foo\n- [ ] task\n', 0);
+    const prefix2 = onLine(r, 2).find((d) => d.cls === 'cm-lp-listprefix');
+    expect(prefix2).toEqual(expect.objectContaining({ from: r.lineOf(2).from, to: r.lineOf(2).from + 4 }));
+    const indent2 = onLine(r, 2).find((d) => d.style?.includes('text-indent'))?.style ?? '';
+    expect(indent2).toContain(`calc(2px + ${4 * MONO_CH_EM}em)`);
+    expect(indent2).toContain(`text-indent:-${4 * MONO_CH_EM}em`);
+    // A task line's prefix covers marker + box: "- [ ] " = 6 chars.
+    const indent3 = onLine(r, 3).find((d) => d.style?.includes('text-indent'))?.style ?? '';
+    expect(indent3).toContain(`${+(6 * MONO_CH_EM).toFixed(3)}em`);
+    expect(indent3).not.toMatch(/\dch/);
   });
 });
 

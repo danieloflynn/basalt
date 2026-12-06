@@ -20,6 +20,8 @@ import { SidebarToggle } from '@/ui/workspace/chrome';
 import { EditorToolbar } from '@/ui/editor/EditorToolbar';
 import { frontmatter } from '@/ui/editor/frontmatter';
 import { livePreview } from '@/ui/editor/livePreview';
+import { monoBlocks } from '@/ui/editor/monoBlocks';
+import { anchorFor, recordTopLine } from '@/ui/scrollAnchor';
 import { basaltEditorTheme, basaltHighlight } from '@/ui/editor/theme';
 import { wikilinkCompletions } from '@/ui/editor/wikilinkComplete';
 
@@ -56,6 +58,14 @@ function scrollToHeadingLine(view: EditorView, heading: string): void {
       return;
     }
   }
+}
+
+/** 1-based document line at the top edge of the editor's viewport. */
+function editorTopLine(view: EditorView): number {
+  const scroller = view.scrollDOM;
+  if (scroller.scrollTop < 4) return 1;
+  const block = view.lineBlockAtHeight(scroller.getBoundingClientRect().top - view.documentTop + 4);
+  return view.state.doc.lineAt(block.from).number;
 }
 
 export function EditScreen({ path }: { path: string }) {
@@ -148,6 +158,7 @@ export function EditScreen({ path }: { path: string }) {
             markdown({ base: markdownLanguage, extensions: [frontmatter] }),
             basaltEditorTheme,
             basaltHighlight,
+            monoBlocks(),
             ...(editorMode === 'live'
               ? [
                   livePreview({
@@ -201,6 +212,39 @@ export function EditScreen({ path }: { path: string }) {
       useNav.getState().setEditorFocused(false);
     };
   }, [path, editorMode]);
+
+  // Keep your place across a reading ⇄ editing toggle (src/ui/scrollAnchor.ts):
+  // open at the line the reading view was showing, then keep recording ours.
+  // Scroll only — no caret move or focus, so no soft keyboard pops up.
+  useEffect(() => {
+    if (!loaded) return;
+    const v = viewRef.current;
+    if (!v) return;
+    const target = heading ? null : anchorFor(path, 'editing');
+    if (target !== null && target <= v.state.doc.lines) {
+      v.dispatch({
+        effects: EditorView.scrollIntoView(v.state.doc.line(target).from, { y: 'start' }),
+      });
+    }
+    let frame = requestAnimationFrame(() => {
+      frame = 0;
+      recordTopLine(pathRef.current, 'editing', editorTopLine(v));
+    });
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        recordTopLine(pathRef.current, 'editing', editorTopLine(v));
+      });
+    };
+    v.scrollDOM.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      v.scrollDOM.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+    // heading is read once at load; its own effect above handles later changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, loaded]);
 
   // Drain the "Insert template" palette command's handoff into the open editor
   // at the caret — both a template queued before this note opened and one

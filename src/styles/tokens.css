@@ -10,6 +10,9 @@
   --font-ui: 'Inter Variable', system-ui, sans-serif;
   --font-display: 'Fraunces Variable', Georgia, serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  /* Note text (reading view AND editor body) — Settings → Text font repoints it
+     at --font-ui / --font-display / --font-mono. Code stays --font-mono. */
+  --font-text: var(--font-ui);
 
   --text-xs: 0.75rem; /* 12 captions, metadata */
   --text-sm: 0.8125rem; /* 13 secondary UI */

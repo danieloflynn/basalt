@@ -262,3 +262,22 @@ sync indicator (`.sync-columns`) that glows ember while syncing.
   notes — but they ARE graph nodes: `<a href>` targets and `[[wikilinks]]`
   in the HTML source become edges, artifact nodes render in the link color,
   and backlinks list artifact sources.
+- **Workspace session restore** (`src/state/session.ts` pure snapshot/restore,
+  `src/services/session.ts` persistence): open tabs + recents are saved per
+  vault (`basalt.session.<dir>` in Preferences, debounced, flushed on
+  background/pagehide) and restored from `vaultService.onInitialized`. The
+  service saves only while BOUND to `vaultDir()` — every vault switch calls
+  `setVaultDir(new)` then `nav.reset()`, and that reset must never be saved over
+  either vault's session. A tab on Settings/Graph saves its last document.
+- **Text font**: note text (reading `.md` AND the editor body) uses
+  `--font-text` (Settings → Text font: sans/serif/mono, set on `<html>` in
+  App.tsx). Code blocks + tables stay mono via `monoBlocks.ts` line classes,
+  inline code via `tags.monospace`. Live-preview list prefixes are pinned to
+  mono and the hanging indent is `prefix.length × MONO_CH_EM` em — don't go
+  back to `ch` units (they'd follow the proportional line font).
+- **Reading ⇄ editing keeps your place** (`src/ui/scrollAnchor.ts`): both
+  screens record the top-of-viewport SOURCE line (whole file, frontmatter
+  included); a mount in the other mode for the same path restores it. Reading
+  view maps lines via `data-src-line` stamps (`rehypeSourceLines`, last in the
+  rehype chain) and pins the restored block while async content (Mermaid,
+  KaTeX, embeds) lays out.
